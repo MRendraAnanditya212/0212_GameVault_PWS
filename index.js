@@ -10,6 +10,9 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Dokumentasi Swagger/OpenAPI dapat diakses tanpa login dan tanpa koneksi database.
+app.use(require("./docs/swagger"));
+
 // Endpoint root untuk verifikasi cepat status layanan tanpa koneksi database.
 app.get("/", (_req, res) => {
   res.json({
@@ -43,6 +46,8 @@ app.use(async (_req, res, next) => {
     });
   }
 });
+
+app.use("/api", require("./routes/api"));
 
 // Jalankan server hanya ketika dieksekusi langsung di lokal (bukan saat diimpor Vercel).
 if (require.main === module && !process.env.VERCEL) {

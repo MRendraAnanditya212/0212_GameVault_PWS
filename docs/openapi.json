@@ -1,0 +1,405 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "GameVault Web Service API",
+    "version": "1.0.0",
+    "description": "REST API GameVault berbasis Express.js, Sequelize ORM, PostgreSQL (Supabase), JWT Access & Refresh Token, serta RBAC ADMIN/USER."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Base URL API GameVault"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "error" },
+          "message": { "type": "string" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id_user": { "type": "integer", "example": 1 },
+          "nama_lengkap": { "type": "string", "example": "Rendra Ananditya" },
+          "email": { "type": "string", "example": "rendra@gamevault.id" },
+          "gamer_tag": { "type": "string", "example": "Rendra212" },
+          "role": { "type": "string", "enum": ["ADMIN", "USER"], "example": "USER" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["nama_lengkap", "email", "gamer_tag", "password"],
+        "properties": {
+          "nama_lengkap": { "type": "string", "example": "Rendra Ananditya" },
+          "email": { "type": "string", "format": "email", "example": "rendra@gamevault.id" },
+          "gamer_tag": { "type": "string", "example": "Rendra212" },
+          "password": { "type": "string", "minLength": 6, "example": "rahasia123" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "rendra@gamevault.id" },
+          "password": { "type": "string", "example": "rahasia123" }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "required": ["refresh_token"],
+        "properties": {
+          "refresh_token": { "type": "string" }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "success" },
+          "message": { "type": "string" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "user": { "$ref": "#/components/schemas/User" },
+              "access_token": { "type": "string" },
+              "refresh_token": { "type": "string" }
+            }
+          }
+        }
+      },
+      "CollectionRequest": {
+        "type": "object",
+        "required": ["title", "category_tag", "description"],
+        "properties": {
+          "title": { "type": "string", "example": "Best RPG 2026" },
+          "category_tag": { "type": "string", "example": "RPG" },
+          "description": { "type": "string", "example": "Koleksi RPG terbaik pilihan kurator." },
+          "banner_url": { "type": "string", "nullable": true }
+        }
+      },
+      "CollectionGameRequest": {
+        "type": "object",
+        "required": ["rawg_game_id", "game_title"],
+        "properties": {
+          "rawg_game_id": { "type": "integer", "example": 3498 },
+          "game_title": { "type": "string", "example": "Grand Theft Auto V" },
+          "cover_image": { "type": "string", "nullable": true },
+          "curator_note": { "type": "string", "nullable": true }
+        }
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "required": ["rawg_game_id", "game_title", "rating_score", "play_status", "review_text"],
+        "properties": {
+          "rawg_game_id": { "type": "integer", "example": 3498 },
+          "game_title": { "type": "string", "example": "Grand Theft Auto V" },
+          "rating_score": { "type": "number", "minimum": 1, "maximum": 5, "example": 4.5 },
+          "play_status": { "type": "string", "enum": ["PLAYING", "COMPLETED", "DROPPED"] },
+          "review_text": { "type": "string", "example": "Cerita dan dunia open-world sangat solid." }
+        }
+      },
+      "WishlistCreateRequest": {
+        "type": "object",
+        "required": ["rawg_game_id", "game_title"],
+        "properties": {
+          "rawg_game_id": { "type": "integer", "example": 3328 },
+          "game_title": { "type": "string", "example": "The Witcher 3: Wild Hunt" },
+          "cover_image": { "type": "string", "nullable": true },
+          "released_date": { "type": "string", "nullable": true, "example": "2015-05-18" },
+          "metacritic_score": { "type": "integer", "nullable": true, "example": 92 },
+          "priority_level": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "default": "MEDIUM" },
+          "notes": { "type": "string", "nullable": true }
+        }
+      },
+      "WishlistUpdateRequest": {
+        "type": "object",
+        "required": ["priority_level"],
+        "properties": {
+          "priority_level": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+          "notes": { "type": "string", "nullable": true }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Cek status layanan dan koneksi database",
+        "security": [],
+        "responses": {
+          "200": { "description": "API dan database terhubung" },
+          "500": { "description": "Koneksi database gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Registrasi akun pengguna baru",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } } },
+        "responses": {
+          "201": { "description": "Registrasi berhasil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "400": { "description": "Validasi gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email atau gamer tag sudah terdaftar", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login pengguna untuk mendapatkan JWT access & refresh token",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } } },
+        "responses": {
+          "200": { "description": "Login berhasil", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "400": { "description": "Email/password kosong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "Kredensial tidak sesuai", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Perbarui access token menggunakan refresh token",
+        "security": [],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefreshRequest" } } } },
+        "responses": {
+          "200": { "description": "Token berhasil diperbarui" },
+          "400": { "description": "Refresh token tidak disertakan" },
+          "401": { "description": "Refresh token tidak valid atau kedaluwarsa" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Logout dan hapus refresh token pengguna",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Logout berhasil" },
+          "401": { "description": "Token tidak valid" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Ambil profil pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Profil pengguna" },
+          "401": { "description": "Token tidak valid" },
+          "404": { "description": "Pengguna tidak ditemukan" }
+        }
+      }
+    },
+    "/v1/collections": {
+      "get": {
+        "tags": ["Collections"],
+        "summary": "Ambil daftar koleksi kurasi dengan pencarian dan filter kategori",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar koleksi berhasil dimuat" },
+          "401": { "description": "Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["Collections"],
+        "summary": "Buat koleksi kurasi baru (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CollectionRequest" } } } },
+        "responses": {
+          "201": { "description": "Koleksi berhasil dibuat" },
+          "400": { "description": "Validasi gagal" },
+          "403": { "description": "Memerlukan peran ADMIN" }
+        }
+      }
+    },
+    "/v1/collections/{id}": {
+      "get": {
+        "tags": ["Collections"],
+        "summary": "Ambil detail koleksi beserta daftar gamenya",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Detail koleksi" },
+          "400": { "description": "ID tidak valid" },
+          "404": { "description": "Koleksi tidak ditemukan" }
+        }
+      },
+      "put": {
+        "tags": ["Collections"],
+        "summary": "Perbarui koleksi kurasi (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CollectionRequest" } } } },
+        "responses": {
+          "200": { "description": "Koleksi diperbarui" },
+          "403": { "description": "Memerlukan peran ADMIN" },
+          "404": { "description": "Koleksi tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Collections"],
+        "summary": "Hapus koleksi kurasi (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Koleksi dihapus" },
+          "403": { "description": "Memerlukan peran ADMIN" },
+          "404": { "description": "Koleksi tidak ditemukan" }
+        }
+      }
+    },
+    "/v1/collections/{id}/games": {
+      "post": {
+        "tags": ["Collections"],
+        "summary": "Tambahkan game ke dalam koleksi kurasi (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CollectionGameRequest" } } } },
+        "responses": {
+          "201": { "description": "Game ditambahkan ke koleksi" },
+          "403": { "description": "Memerlukan peran ADMIN" },
+          "409": { "description": "Game sudah ada di koleksi" }
+        }
+      }
+    },
+    "/v1/collections/{id}/games/{entryId}": {
+      "delete": {
+        "tags": ["Collections"],
+        "summary": "Hapus entri game dari koleksi kurasi (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "entryId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Entri game dihapus" },
+          "403": { "description": "Memerlukan peran ADMIN" },
+          "404": { "description": "Entri tidak ditemukan" }
+        }
+      }
+    },
+    "/v1/reviews": {
+      "get": {
+        "tags": ["Reviews"],
+        "summary": "Ambil daftar ulasan komunitas dengan pencarian dan filter",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "play_status", "in": "query", "schema": { "type": "string", "enum": ["PLAYING", "COMPLETED", "DROPPED"] } },
+          { "name": "rawg_game_id", "in": "query", "schema": { "type": "integer" } },
+          { "name": "mine", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar ulasan berhasil dimuat" },
+          "400": { "description": "Filter tidak valid" }
+        }
+      },
+      "post": {
+        "tags": ["Reviews"],
+        "summary": "Buat ulasan game baru",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewRequest" } } } },
+        "responses": {
+          "201": { "description": "Ulasan berhasil dibuat" },
+          "400": { "description": "Validasi gagal" }
+        }
+      }
+    },
+    "/v1/reviews/{id}": {
+      "put": {
+        "tags": ["Reviews"],
+        "summary": "Perbarui ulasan milik sendiri",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewRequest" } } } },
+        "responses": {
+          "200": { "description": "Ulasan diperbarui" },
+          "403": { "description": "Bukan penulis ulasan" },
+          "404": { "description": "Ulasan tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Reviews"],
+        "summary": "Hapus ulasan (penulis atau ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Ulasan dihapus" },
+          "403": { "description": "Tidak memiliki izin" },
+          "404": { "description": "Ulasan tidak ditemukan" }
+        }
+      }
+    },
+    "/v1/wishlists": {
+      "get": {
+        "tags": ["Wishlists"],
+        "summary": "Ambil daftar wishlist pribadi dengan pencarian dan filter prioritas",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "priority", "in": "query", "schema": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar wishlist berhasil dimuat" },
+          "400": { "description": "Prioritas tidak valid" }
+        }
+      },
+      "post": {
+        "tags": ["Wishlists"],
+        "summary": "Tambahkan game ke wishlist pribadi",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WishlistCreateRequest" } } } },
+        "responses": {
+          "201": { "description": "Game disimpan ke wishlist" },
+          "400": { "description": "Validasi gagal" },
+          "409": { "description": "Game sudah ada di wishlist" }
+        }
+      }
+    },
+    "/v1/wishlists/{id}": {
+      "put": {
+        "tags": ["Wishlists"],
+        "summary": "Perbarui prioritas dan catatan wishlist milik sendiri",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WishlistUpdateRequest" } } } },
+        "responses": {
+          "200": { "description": "Wishlist diperbarui" },
+          "403": { "description": "Milik pengguna lain" },
+          "404": { "description": "Wishlist tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Wishlists"],
+        "summary": "Hapus game dari wishlist pribadi",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Wishlist dihapus" },
+          "403": { "description": "Milik pengguna lain" },
+          "404": { "description": "Wishlist tidak ditemukan" }
+        }
+      }
+    }
+  }
+}
