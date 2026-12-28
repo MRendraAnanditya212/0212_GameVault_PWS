@@ -11,8 +11,9 @@
 ## Berkas & Link Pengumpulan
 
 - **Repository GitHub:** https://github.com/MRendraAnanditya212/0212_GameVault_PWS
-- **Link Vercel (Production API):** *(akan diisi setelah deployment)*
-- **Link Swagger UI:** *(akan diisi setelah deployment, endpoint `/api-docs`)*
+- **Link Vercel (Production API):** https://0212-gamevault-pws.vercel.app
+- **Link Swagger UI:** https://0212-gamevault-pws.vercel.app/api-docs
+- **Link OpenAPI JSON:** https://0212-gamevault-pws.vercel.app/openapi.json
 - **Link ERD (Google Docs):** *(akan diisi)*
 - **Link Use Case Diagram (Google Docs):** *(akan diisi)*
 
